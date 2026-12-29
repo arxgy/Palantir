@@ -1,6 +1,13 @@
 #include "penglai-enclave.h"
 #include <stdlib.h>
 #include <pthread.h>
+#include <time.h>
+
+static inline unsigned long palantir_monotonic_ns(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (unsigned long)ts.tv_sec * 1000000000UL + (unsigned long)ts.tv_nsec;
+}
 
 #define MAGIC_SHM_VALUE 11111
 #define MAGIC_RELAY_PAGE_VALUE 22222
@@ -52,7 +59,7 @@ void* create_enclave(void* args0)
   strcpy(params->name, str_num);
 
   unsigned long create_start, create_end, attest_start, attest_end;
-  asm volatile("rdcycle %0" : "=r"(create_start));
+  create_start = palantir_monotonic_ns();
 
 
 
@@ -90,9 +97,9 @@ void* create_enclave(void* args0)
     res = -1;
   }
   unsigned long primitive_create_start,primitive_create_end;
-  asm volatile("rdcycle %0" : "=r"(primitive_create_start));
+  primitive_create_start = palantir_monotonic_ns();
   ret = ioctl(enclave->fd, PENGLAI_ENCLAVE_IOC_CREATE_ENCLAVE, &(enclave->user_param));
-  asm volatile("rdcycle %0" : "=r"(primitive_create_end));
+  primitive_create_end = palantir_monotonic_ns();
   primitive_create_time += (primitive_create_end - primitive_create_start);
   if(ret < 0)
   {
@@ -105,7 +112,7 @@ void* create_enclave(void* args0)
 
 
 
-  asm volatile("rdcycle %0" : "=r"(create_end));
+  create_end = palantir_monotonic_ns();
   //printf("host creating 1 enclave costs %ld cycles\n",create_end - create_start);
   create_time += (create_end - create_start);
   
@@ -118,7 +125,7 @@ void* create_enclave(void* args0)
   { 
     
     
-    asm volatile("rdcycle %0" : "=r"(attest_start));
+    attest_start = palantir_monotonic_ns();
 
     //PLenclave_attest(enclave, 0);
     int ret = 0;
@@ -126,9 +133,9 @@ void* create_enclave(void* args0)
     enclave->attest_param.eid = enclave->eid;
     enclave->attest_param.nonce = 0;
     unsigned long primitive_attest_start,primitive_attest_end;
-    asm volatile("rdcycle %0" : "=r"(primitive_attest_start));
+    primitive_attest_start = palantir_monotonic_ns();
     ret = ioctl(enclave->fd, PENGLAI_ENCLAVE_IOC_ATTEST_ENCLAVE, &(enclave->attest_param));
-    asm volatile("rdcycle %0" : "=r"(primitive_attest_end));
+    primitive_attest_end = palantir_monotonic_ns();
     primitive_attest_time += (primitive_attest_end - primitive_attest_start);
 
     if (enclave->user_param.isShadow) {
@@ -144,7 +151,7 @@ void* create_enclave(void* args0)
 
 
 
-    asm volatile("rdcycle %0" : "=r"(attest_end));
+    attest_end = palantir_monotonic_ns();
     //printf("host attesting 1 enclave costs %ld cycles\n",attest_end - attest_start);
     attest_time += (attest_end - attest_start);
     if(mm_arg_id > 0 && mm_arg)
